@@ -1,0 +1,1432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Solar System Explorer</title>
+    <style>
+        :root {
+            --primary-font: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            --dark-bg: #000000;
+            --ui-bg: rgba(20, 20, 30, 0.7);
+            --ui-border: rgba(100, 100, 200, 0.3);
+            --text-color: #e0e0ff;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: var(--primary-font);
+            background-color: var(--dark-bg);
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #scene-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+        }
+        #scene-container:active {
+            cursor: grabbing;
+        }
+
+        #loading-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: var(--dark-bg);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 20px;
+            z-index: 100;
+            transition: opacity 1.5s ease;
+        }
+        
+        #loading-overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .loader {
+            width: 50px;
+            height: 50px;
+            border: 3px solid rgba(255,255,255,0.2);
+            border-top: 3px solid #ffffff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        #loading-text {
+            font-size: 1rem;
+            color: #ffffff;
+            letter-spacing: 1px;
+        }
+
+        #date-picker-container {
+            position: absolute;
+            bottom: clamp(10px, 3vw, 20px);
+            left: clamp(10px, 3vw, 20px);
+            background-color: var(--ui-bg);
+            border: 1px solid var(--ui-border);
+            border-radius: 10px;
+            padding: clamp(6px, 2.4vw, 10px) clamp(10px, 3vw, 15px);
+            backdrop-filter: blur(10px);
+            color: var(--text-color);
+            display: flex;
+            align-items: center;
+            gap: clamp(6px, 2vw, 10px);
+            font-size: clamp(12px, 2.6vw, 14px);
+        }
+
+        #date-picker {
+            background: rgba(0,0,0,0.2);
+            border: 1px solid var(--ui-border);
+            color: var(--text-color);
+            padding: 6px 8px;
+            border-radius: 8px;
+            font-family: inherit;
+            transition: background 200ms ease, border-color 200ms ease;
+        }
+        
+        /* Style for browser's date picker icon */
+        input[type="date"]::-webkit-calendar-picker-indicator {
+            filter: invert(1);
+            cursor: pointer;
+        }
+
+        /* Hide UI toggle */
+        #ui-toggle {
+            position: absolute;
+            top: clamp(8px, 3vw, 16px);
+            right: clamp(8px, 3vw, 16px);
+            z-index: 60;
+            background: var(--ui-bg);
+            color: var(--text-color);
+            border: 1px solid var(--ui-border);
+            border-radius: 10px;
+            padding: clamp(6px, 2vw, 8px) clamp(8px, 2.4vw, 10px);
+            cursor: pointer;
+            backdrop-filter: blur(12px);
+        }
+        body.ui-hidden #control-bar,
+        body.ui-hidden #date-picker-container { display: none; }
+
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        /* Aesthetic top menubar */
+        #control-bar {
+            position: absolute;
+            top: clamp(8px, 3vw, 16px);
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: clamp(8px, 2vw, 16px);
+            padding: 8px clamp(8px, 2vw, 14px);
+            background: var(--ui-bg);
+            border: 1px solid var(--ui-border);
+            border-radius: 14px;
+            backdrop-filter: blur(12px);
+            color: var(--text-color);
+            align-items: center;
+            z-index: 50;
+            flex-wrap: wrap;
+            max-width: calc(100% - 20px);
+        }
+        #control-bar .group {
+            display: flex;
+            align-items: center;
+            gap: clamp(6px, 2vw, 10px);
+            padding: 6px clamp(6px, 2vw, 10px);
+            border-radius: 10px;
+            border: 1px solid rgba(255,255,255,0.06);
+            background: rgba(0,0,0,0.15);
+        }
+        #control-bar label { font-size: clamp(10px, 1.8vw, 12px); opacity: 0.9; }
+        #control-bar select, #control-bar input[type="range"], #control-bar button {
+            font-family: var(--primary-font);
+            color: var(--text-color);
+        }
+        #control-bar select, #control-bar input[type="range"] {
+            background: transparent;
+            border: 1px solid var(--ui-border);
+            border-radius: 8px;
+            padding: clamp(2px, 1.2vw, 4px) clamp(4px, 1.6vw, 6px);
+        }
+        #control-bar input[type="range"] { accent-color: #9aa7ff; }
+        #control-bar button {
+            background: linear-gradient(180deg, rgba(120,120,220,0.4), rgba(80,80,180,0.35));
+            border: 1px solid var(--ui-border);
+            border-radius: 8px;
+            padding: clamp(4px, 1.6vw, 6px) clamp(6px, 2vw, 10px);
+            cursor: pointer;
+        }
+        #control-bar button:hover { filter: brightness(1.08); }
+
+        /* Story overlay for Voyager experience */
+        #story-overlay {
+            position: absolute;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--ui-bg);
+            border: 1px solid var(--ui-border);
+            border-radius: 12px;
+            padding: 12px 16px;
+            max-width: min(800px, calc(100% - 40px));
+            color: var(--text-color);
+            backdrop-filter: blur(12px);
+            font-size: 14px;
+            line-height: 1.5;
+            opacity: 0;
+            transition: opacity 500ms ease;
+            pointer-events: none;
+        }
+        #story-overlay.visible { opacity: 1; }
+
+        /* Pale Blue Dot marker */
+        #earth-marker {
+            position: absolute;
+            z-index: 65;
+            display: none;
+            align-items: center;
+            gap: 8px;
+            color: #ffdf9a;
+            text-shadow: 0 0 6px rgba(0,0,0,0.8);
+            font-weight: 600;
+        }
+        #earth-marker .arrow {
+            width: 0; height: 0;
+            border-left: 10px solid #ffdf9a;
+            border-top: 6px solid transparent;
+            border-bottom: 6px solid transparent;
+            transform: translateY(1px);
+        }
+        #earth-marker .label { font-size: 14px; letter-spacing: 0.3px; }
+
+        /* End banner */
+        #end-banner {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 70;
+            color: #ffffff;
+            font-size: 42px;
+            font-weight: 800;
+            letter-spacing: 1px;
+            background: rgba(0,0,0,0.4);
+            border: 1px solid var(--ui-border);
+            border-radius: 12px;
+            padding: 16px 24px;
+            display: none;
+            backdrop-filter: blur(14px);
+        }
+
+        /* Exit Tour button */
+        #tour-exit {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            z-index: 80;
+            background: var(--ui-bg);
+            color: var(--text-color);
+            border: 1px solid var(--ui-border);
+            border-radius: 10px;
+            padding: 8px 10px;
+            cursor: pointer;
+            backdrop-filter: blur(12px);
+            display: none;
+        }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div id="scene-container"></div>
+    <div id="loading-overlay">
+        <div class="loader"></div>
+        <div id="loading-text">Building Solar System...</div>
+    </div>
+    <div id="date-picker-container">
+        <label for="date-picker">Simulation Date:</label>
+        <input type="date" id="date-picker">
+    </div>
+
+    <!-- Top menubar for Camera + Graphics + Voyager -->
+    <div id="control-bar">
+        <div class="group" id="camera-group">
+            <label for="focus-select">Target</label>
+            <select id="focus-select"></select>
+            <button id="focus-btn">Go</button>
+            <button id="stop-follow-btn">Stop</button>
+            <button id="tour-btn">Tour</button>
+        </div>
+        <div class="group" id="graphics-group">
+            <label for="time-scale">Rotation</label>
+            <input type="range" id="time-scale" min="0" max="1" step="0.01" value="0.1" />
+            <label for="bloom-strength">Bloom</label>
+            <input type="range" id="bloom-strength" min="0" max="2" step="0.05" value="0.35" />
+            <label for="orbit-opacity">Orbit</label>
+            <input type="range" id="orbit-opacity" min="0" max="100" step="1" value="40" />
+        </div>
+    </div>
+
+    <div id="story-overlay"></div>
+    <button id="ui-toggle">Hide UI</button>
+    <button id="tour-exit">Exit Tour</button>
+    <div id="earth-marker"><div class="arrow"></div><div class="label">Earth</div></div>
+    <div id="end-banner">Tour Completed</div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+                "lil-gui": "https://cdn.jsdelivr.net/npm/lil-gui@0.19/+esm",
+                "@tweenjs/tween.js": "https://cdn.jsdelivr.net/npm/@tweenjs/tween.js@23.1.1/dist/tween.esm.js"
+            }
+        }
+    </script>
+    
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { Lensflare, LensflareElement } from 'three/addons/objects/Lensflare.js';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+        import TWEEN from '@tweenjs/tween.js';
+
+        // --- 1. SCENE SETUP ---
+        // Physics scaling constants
+        const AU_KM = 149_597_870; // kilometers
+        const AU_SCALE_UNITS = 2200; // scene units per 1 AU (kept for visual range)
+        const KM_TO_UNITS = AU_SCALE_UNITS / AU_KM;
+        const STAR_RADIUS = AU_SCALE_UNITS * 180;
+        const STAR_COUNT = 60000; // performance-aware
+        let scene, camera, renderer, controls, composer;
+        let sun, pointLight;
+        let isUserInteracting = false;
+        const celestialBodies = {};
+
+        // Camera focus/track state (single allocation objects to avoid GC churn)
+        const focusState = {
+            targetObject: null,
+            desiredDistance: 0,
+            smoothFollowEnabled: false,
+            offsetSpherical: new THREE.Spherical(),
+            offsetVector: new THREE.Vector3(),
+            targetWorldPosition: new THREE.Vector3(),
+            desiredCameraPosition: new THREE.Vector3()
+        };
+        const _tmpVec3 = new THREE.Vector3();
+        const _tmpSpherical = new THREE.Spherical();
+        const _tmpQuat = new THREE.Quaternion();
+        const _tmpQuat2 = new THREE.Quaternion();
+
+        const container = document.getElementById('scene-container');
+        const loadingOverlay = document.getElementById('loading-overlay');
+        const loadingText = document.getElementById('loading-text');
+        const datePicker = document.getElementById('date-picker');
+        const focusSelect = document.getElementById('focus-select');
+        const focusBtn = document.getElementById('focus-btn');
+        const stopFollowBtn = document.getElementById('stop-follow-btn');
+        const tourBtn = document.getElementById('tour-btn');
+        const timeScaleSlider = document.getElementById('time-scale');
+        const bloomSlider = document.getElementById('bloom-strength');
+        const orbitOpacitySlider = document.getElementById('orbit-opacity');
+        const storyOverlay = document.getElementById('story-overlay');
+
+        const params = {
+            timeScale: 0.1,
+            bloomStrength: 0.35,
+            orbitOpacity: 40, // percent
+            focusTargetName: 'earth'
+        };
+
+        const defaultPlanetColors = {
+            mercury: 0xb3a9a1,
+            venus: 0xd8c7a6,
+            earth: 0x6ba7ff,
+            mars: 0xb35a3c,
+            jupiter: 0xd2b48c,
+            saturn: 0xdbc895,
+            uranus: 0xa5d1d1,
+            neptune: 0x3d6ed1
+        };
+
+        let textureLoader;
+        let voyager = null;
+        let voyagerInProgress = false;
+        const povState = { active: false, anchor: null, forward: new THREE.Vector3(0,0,-1), speedFactor: 1 };
+        let starfieldMaterial = null;
+
+        // --- 2. INITIALIZATION ---
+        async function init() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 5_000_000);
+            camera.position.set(0, AU_SCALE_UNITS * 0.35, AU_SCALE_UNITS * 1.2);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.outputColorSpace = THREE.SRGBColorSpace;
+            container.appendChild(renderer.domElement);
+
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.minDistance = 5; // near for close-up
+            controls.maxDistance = STAR_RADIUS * 0.9; // prevent zooming outside starsphere
+            // Detect user interaction; pause automatic tracking during manual control
+            controls.addEventListener('start', () => {
+                isUserInteracting = true;
+                focusState.smoothFollowEnabled = false;
+                TWEEN.removeAll();
+            });
+            controls.addEventListener('end', () => {
+                isUserInteracting = false;
+                if (focusState.targetObject) {
+                    // Recalculate spherical offset from current camera-target relation
+                    _tmpVec3.copy(camera.position).sub(controls.target);
+                    _tmpSpherical.setFromVector3(_tmpVec3);
+                    focusState.offsetSpherical.theta = _tmpSpherical.theta;
+                    focusState.offsetSpherical.phi = THREE.MathUtils.clamp(_tmpSpherical.phi, 0.2, Math.PI - 0.2);
+                    focusState.offsetSpherical.radius = _tmpSpherical.radius;
+                    focusState.desiredDistance = _tmpSpherical.radius;
+                    focusState.smoothFollowEnabled = true;
+                }
+            });
+
+            const manager = new THREE.LoadingManager();
+            manager.onProgress = (url, itemsLoaded, itemsTotal) => loadingText.textContent = `Downloading assets... ${itemsLoaded}/${itemsTotal}`;
+            manager.onLoad = () => loadingOverlay.classList.add('hidden');
+            textureLoader = new THREE.TextureLoader(manager);
+            if (textureLoader.setCrossOrigin) textureLoader.setCrossOrigin('anonymous');
+
+            // Subtle global light to reveal albedo on shadowed surfaces
+            const hemisphereLight = new THREE.HemisphereLight(0xffffff, 0x0a0a1a, 0.35);
+            scene.add(hemisphereLight);
+            const ambientLight = new THREE.AmbientLight(0x222233, 0.06);
+            scene.add(ambientLight);
+
+            createStarfield();
+            createSun(textureLoader);
+            
+            const planetData = getPlanetEphemerisData();
+            Object.keys(planetData).forEach(name => createPlanet(name, planetData[name], textureLoader));
+            
+            createSaturnRings(textureLoader);
+            
+            createMoon('moon', {
+                radius: 13.5, orbitRadius: 120, rotationSpeed: 0.05, orbitSpeed: 0.5, cameraDistance: 150,
+                mapUrl: 'https://s3-us-west-2.amazonaws.com/s.cdpn.io/17271/lroc_color_poles_1k.jpg',
+                bumpMapUrl: 'https://s3-us-west-2.amazonaws.com/s.cdpn.io/17271/ldem_3_8bit.jpg', bumpScale: 0.5
+            }, celestialBodies['earth'].mesh, textureLoader);
+            
+            setupPostProcessing();
+            
+            const today = new Date().toISOString().slice(0, 10);
+            datePicker.value = today;
+            datePicker.addEventListener('change', () => updateAllPlanetPositions(new Date(datePicker.value)));
+            updateAllPlanetPositions(new Date(today));
+            
+            window.addEventListener('resize', onWindowResize);
+            renderer.domElement.addEventListener('dblclick', onDoubleClickFocus);
+            document.getElementById('ui-toggle').addEventListener('click', () => {
+                const isHidden = document.body.classList.toggle('ui-hidden');
+                document.getElementById('ui-toggle').textContent = isHidden ? 'Show UI' : 'Hide UI';
+            });
+
+            // Wire up menubar controls
+            populateFocusSelect();
+            timeScaleSlider.value = String(params.timeScale);
+            bloomSlider.value = String(params.bloomStrength);
+            orbitOpacitySlider.value = String(params.orbitOpacity);
+
+            focusBtn.addEventListener('click', triggerFocus);
+            stopFollowBtn.addEventListener('click', stopFollow);
+            focusSelect.addEventListener('change', (e) => { params.focusTargetName = e.target.value; });
+            timeScaleSlider.addEventListener('input', () => { params.timeScale = parseFloat(timeScaleSlider.value); });
+            bloomSlider.addEventListener('input', () => { params.bloomStrength = parseFloat(bloomSlider.value); if (composer && composer.passes[1]) composer.passes[1].strength = params.bloomStrength; });
+            orbitOpacitySlider.addEventListener('input', () => { params.orbitOpacity = parseInt(orbitOpacitySlider.value, 10); updateOrbitOpacity(params.orbitOpacity); });
+            tourBtn.addEventListener('click', runCinematicTour);
+        }
+
+        // --- 3. OBJECT CREATION & EPHEMERIS ---
+        
+        function getPlanetEphemerisData() {
+            // Physical accuracy: semimajor axes and radii scaled from kilometers → scene units.
+            // Scale: 1 AU → 2200 units, 1 km → AU_SCALE_UNITS / AU_KM units. Radii based on mean planetary radii.
+            const km = (n) => n * KM_TO_UNITS;
+            const AUu = (n) => n * AU_SCALE_UNITS;
+            const deg = (n) => n;
+            return {
+                mercury: { radius: km(2439.7), rotationSpeed: 0.02, cameraDistance: AUu(0.01), mapUrl: 'Assets/2k_mercury.jpg', a: AUu(0.387098), e: 0.2056, i: deg(7.005), N: deg(48.331), w: deg(29.124), M: 174.796 },
+                venus:   { radius: km(6051.8), rotationSpeed: 0.01, cameraDistance: AUu(0.02), mapUrl: 'Assets/2k_venus_surface.jpg', a: AUu(0.723332), e: 0.0067, i: deg(3.394), N: deg(76.680), w: deg(54.884), M: 50.115 },
+                earth:   { radius: km(6371.0), rotationSpeed: 0.1,  cameraDistance: AUu(0.025), mapUrl: 'https://raw.githubusercontent.com/turban/webgl-earth/master/images/2_no_clouds_4k.jpg', bumpMapUrl: 'https://raw.githubusercontent.com/turban/webgl-earth/master/images/elev_bump_4k.jpg', bumpScale: 0.5, roughnessMapUrl: 'https://raw.githubusercontent.com/turban/webgl-earth/master/images/water_4k.png', hasAtmosphere: true, hasClouds: true, hasNightLights: true, a: AUu(1.000000), e: 0.0167, i: deg(0.00005), N: deg(-11.26064), w: deg(102.94719), M: 100.46435 },
+                mars:    { radius: km(3389.5), rotationSpeed: 0.09, cameraDistance: AUu(0.018), mapUrl: 'Assets/2k_mars.jpg', bumpMapUrl: null, bumpScale: 0.6, a: AUu(1.523679), e: 0.0934, i: deg(1.850), N: deg(49.57854), w: deg(336.04084), M: 355.45332 },
+                jupiter: { radius: km(69911),  rotationSpeed: 0.4,  cameraDistance: AUu(0.08), mapUrl: 'Assets/2k_jupiter.jpg', a: AUu(5.2044),  e: 0.0484, i: deg(1.305), N: deg(100.55615), w: deg(14.75385), M: 34.40438 },
+                saturn:  { radius: km(58232),  rotationSpeed: 0.35, cameraDistance: AUu(0.07), mapUrl: 'Assets/2k_saturn.jpg', a: AUu(9.5826),  e: 0.0542, i: deg(2.484), N: deg(113.71504), w: deg(92.43191), M: 49.94432 },
+                uranus:  { radius: km(25362),  rotationSpeed: 0.3,  cameraDistance: AUu(0.05), mapUrl: 'Assets/2k_uranus.jpg', axialTilt: 97.77, a: AUu(19.2184), e: 0.0472, i: deg(0.770), N: deg(74.22988), w: deg(170.96424), M: 313.23218 },
+                neptune: { radius: km(24622),  rotationSpeed: 0.28, cameraDistance: AUu(0.05), mapUrl: 'Assets/2k_neptune.jpg', a: AUu(30.1104), e: 0.0086, i: deg(1.769), N: deg(131.72169), w: deg(44.97135), M: 304.88003 }
+            };
+        }
+
+        function calculatePlanetPosition(data, date) {
+            // High-accuracy elliptical orbit position at date using Kepler/Nutation simplified
+            // Days since J2000
+            const d = (date - new Date('2000-01-01T12:00:00Z')) / (1000 * 60 * 60 * 24);
+            const a_AU = data.a / AU_SCALE_UNITS;
+            // Orbital period from Kepler's third law (years)
+            const P_years = Math.sqrt(a_AU * a_AU * a_AU);
+            const n = 360 / (P_years * 365.25); // deg/day
+            let M = (data.M + n * d) % 360; if (M < 0) M += 360;
+
+            // Solve Kepler's equation with Householder's method for faster convergence
+            const e = data.e;
+            let E = THREE.MathUtils.degToRad(M);
+            for (let i = 0; i < 5; i++) {
+                const sE = Math.sin(E), cE = Math.cos(E);
+                const f = E - e * sE - THREE.MathUtils.degToRad(M);
+                const f1 = 1 - e * cE;
+                const f2 = e * sE;
+                const f3 = e * cE;
+                E = E - f / f1 * (1 + (f * f2) / (2 * f1 * f1)) / (1 - (f * f3) / (2 * f1 * f1));
+            }
+            const cosE = Math.cos(E);
+            const sinE = Math.sin(E);
+            const a = data.a; // in scene units
+            const x_prime = a * (cosE - e);
+            const y_prime = a * Math.sqrt(1 - e * e) * sinE;
+
+            const N_rad = THREE.MathUtils.degToRad(data.N);
+            const w_rad = THREE.MathUtils.degToRad(data.w);
+            const i_rad = THREE.MathUtils.degToRad(data.i);
+
+            const cosN = Math.cos(N_rad), sinN = Math.sin(N_rad);
+            const cosw = Math.cos(w_rad), sinw = Math.sin(w_rad);
+            const cosi = Math.cos(i_rad), sini = Math.sin(i_rad);
+
+            const x = (cosw * x_prime - sinw * y_prime) * cosN - (sinw * x_prime + cosw * y_prime) * sinN * cosi;
+            const z = (cosw * x_prime - sinw * y_prime) * sinN + (sinw * x_prime + cosw * y_prime) * cosN * cosi;
+            const y = (sinw * x_prime + cosw * y_prime) * sini;
+            return new THREE.Vector3(x, y, z);
+        }
+        
+        function updateAllPlanetPositions(date) {
+            Object.keys(celestialBodies).forEach(name => {
+                const body = celestialBodies[name];
+                if (body.a) { // Check if it's a planet with orbital data
+                    const newPosition = calculatePlanetPosition(body, date);
+                    new TWEEN.Tween(body.mesh.position)
+                        .to(newPosition, 1000)
+                        .easing(TWEEN.Easing.Cubic.InOut)
+                        .start();
+                }
+            });
+        }
+
+        function createStarfield() {
+            loadingText.textContent = 'Mapping the cosmos...';
+            const starGeometry = new THREE.BufferGeometry();
+            const starVertices = new Float32Array(STAR_COUNT * 3);
+            for (let i = 0; i < STAR_COUNT; i++) {
+                // Distribute on a spherical shell beyond Neptune
+                const theta = Math.acos(THREE.MathUtils.randFloatSpread(2));
+                const phi = Math.random() * Math.PI * 2;
+                const r = STAR_RADIUS * (0.95 + Math.random() * 0.1);
+                const x = r * Math.sin(theta) * Math.cos(phi);
+                const y = r * Math.cos(theta);
+                const z = r * Math.sin(theta) * Math.sin(phi);
+                const idx = i * 3;
+                starVertices[idx] = x;
+                starVertices[idx + 1] = y;
+                starVertices[idx + 2] = z;
+            }
+            starGeometry.setAttribute('position', new THREE.BufferAttribute(starVertices, 3));
+            starfieldMaterial = new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: true, transparent: true, opacity: 0.95 });
+            const stars = new THREE.Points(starGeometry, starfieldMaterial);
+            stars.frustumCulled = false;
+            scene.add(stars);
+        }
+
+        function createSun(textureLoader) {
+            loadingText.textContent = 'Igniting the Sun...';
+            const sunMaterial = new THREE.ShaderMaterial({
+                uniforms: { time: { value: 1.0 }, color1: { value: new THREE.Color(0xffd1a8) }, color2: { value: new THREE.Color(0xff6600) } },
+                vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+                fragmentShader: `uniform float time; uniform vec3 color1; uniform vec3 color2; varying vec2 vUv; float noise(vec2 st) { return fract(sin(dot(st.xy, vec2(12.9898,78.233))) * 43758.5453123); } void main() { vec2 uv = vUv; float n = noise(uv * 20.0 + time * 0.1); vec3 color = mix(color1, color2, n); gl_FragColor = vec4(color, 1.0); }`
+            });
+
+            sun = new THREE.Mesh(new THREE.SphereGeometry(400, 128, 128), sunMaterial);
+            celestialBodies['sun'] = { mesh: sun, cameraDistance: 1500 };
+            scene.add(sun);
+
+            pointLight = new THREE.PointLight(0xffffff, 4.0, 0, 0);
+            sun.add(pointLight);
+
+            const textureFlare0 = textureLoader.load('https://threejs.org/examples/textures/lensflare/lensflare0.png');
+            const lensflare = new Lensflare();
+            lensflare.addElement(new LensflareElement(textureFlare0, 700, 0, pointLight.color));
+            pointLight.add(lensflare);
+        }
+
+        function createPlanet(name, data, textureLoader) {
+            loadingText.textContent = `Building ${name}...`;
+            const colorMap = textureLoader.load(data.mapUrl);
+            colorMap.colorSpace = THREE.SRGBColorSpace;
+            const bumpMap = data.bumpMapUrl ? textureLoader.load(data.bumpMapUrl) : null;
+            const roughnessMap = data.roughnessMapUrl ? textureLoader.load(data.roughnessMapUrl) : (data.specularMapUrl ? textureLoader.load(data.specularMapUrl) : null);
+
+            const material = new THREE.MeshStandardMaterial({
+                map: colorMap,
+                bumpMap: bumpMap,
+                bumpScale: data.bumpScale ?? 0.1,
+                roughnessMap: roughnessMap,
+                roughness: data.roughness ?? 0.75,
+                metalness: data.metalness ?? 0.05,
+                color: new THREE.Color(data.mapUrl ? 0xffffff : (defaultPlanetColors[name] ?? 0x888888))
+            });
+
+            // Clamp minimum visual radius for usability (while still proportional overall)
+            const visualRadius = Math.max(data.radius, 12);
+            const mesh = new THREE.Mesh(new THREE.SphereGeometry(visualRadius, 64, 64), material);
+            mesh.name = name;
+            if (data.axialTilt) mesh.rotation.z = THREE.MathUtils.degToRad(data.axialTilt);
+            scene.add(mesh);
+
+            const orbitLine = createOrbitLine(data.a);
+            scene.add(orbitLine);
+
+            celestialBodies[name] = { ...data, mesh, orbitLine };
+            if (data.hasClouds) {
+                const cloudsMap = textureLoader.load('https://raw.githubusercontent.com/turban/webgl-earth/master/images/fair_clouds_4k.png');
+                cloudsMap.colorSpace = THREE.SRGBColorSpace;
+                mesh.add(new THREE.Mesh(new THREE.SphereGeometry(data.radius + 0.5, 64, 64), new THREE.MeshStandardMaterial({ map: cloudsMap, transparent: true, opacity: 0.4 })));
+            }
+            if (data.hasAtmosphere) createAtmosphere(mesh, data.radius);
+            if (data.hasNightLights) createNightLights(mesh, data.radius, textureLoader);
+        }
+
+        function createSaturnRings(textureLoader) {
+            loadingText.textContent = `Forging Saturn's rings...`;
+            // Ring geometry with volume: thin band + slight vertical thickness using InstancedMesh of billboards
+            const inner = celestialBodies.saturn.radius * 1.4; // realistic proportion
+            const outer = celestialBodies.saturn.radius * 2.3;
+            const segments = 520;
+            const ringTex = textureLoader.load('Assets/2k_saturn_ring_alpha.png');
+            ringTex.colorSpace = THREE.SRGBColorSpace;
+            ringTex.wrapS = THREE.ClampToEdgeWrapping;
+            ringTex.wrapT = THREE.ClampToEdgeWrapping;
+
+            const ringMaterial = new THREE.MeshBasicMaterial({
+                map: ringTex,
+                transparent: true,
+                depthWrite: false,
+                opacity: 0.95,
+                side: THREE.DoubleSide
+            });
+
+            const ringGroup = new THREE.Group();
+            const thickness = 8;
+            for (let i = 0; i < segments; i++) {
+                const a0 = (i / segments) * Math.PI * 2;
+                const a1 = ((i + 1) / segments) * Math.PI * 2;
+                const r0 = inner + Math.random() * (outer - inner);
+                const r1 = r0 + Math.random() * 6;
+
+                const quad = new THREE.PlaneGeometry(r1 - r0, thickness, 1, 1);
+                // Map radial texture slice
+                const u0 = (r0 - inner) / (outer - inner);
+                const u1 = (r1 - inner) / (outer - inner);
+                const uv = quad.getAttribute('uv');
+                uv.setXY(0, u0, 0);
+                uv.setXY(1, u1, 0);
+                uv.setXY(2, u0, 1);
+                uv.setXY(3, u1, 1);
+                uv.needsUpdate = true;
+
+                const mesh = new THREE.Mesh(quad, ringMaterial);
+                // Position at average radius and rotate into ring plane
+                const rm = (r0 + r1) * 0.5;
+                mesh.position.set(Math.cos((a0 + a1) * 0.5) * rm, 0, Math.sin((a0 + a1) * 0.5) * rm);
+                mesh.rotation.x = -Math.PI / 2;
+                mesh.rotation.z = (a0 + a1) * 0.5;
+                ringGroup.add(mesh);
+            }
+            // Slight ring tilt to mimic Saturn's axial tilt
+            ringGroup.rotation.x = THREE.MathUtils.degToRad(26.7);
+            celestialBodies.saturn.mesh.add(ringGroup);
+        }
+
+        function createMoon(name, data, parentMesh, textureLoader) {
+            const pivot = new THREE.Group();
+            parentMesh.add(pivot);
+            const material = new THREE.MeshStandardMaterial({ map: textureLoader.load(data.mapUrl), bumpMap: data.bumpMapUrl ? textureLoader.load(data.bumpMapUrl) : null, bumpScale: data.bumpScale || 0.1, roughness: 0.9 });
+            // Realistic Moon radius (~1737.4 km)
+            const moonRadiusUnits = KM_TO_UNITS * 1737.4;
+            const mesh = new THREE.Mesh(new THREE.SphereGeometry(Math.max(moonRadiusUnits, 10), 48, 48), material);
+            mesh.position.x = data.orbitRadius;
+            pivot.add(mesh);
+            const orbitLine = createOrbitLine(data.orbitRadius);
+            parentMesh.add(orbitLine);
+            celestialBodies[name] = { ...data, mesh, pivot, orbitLine };
+        }
+        // Controls for story modes
+        let storyPaused = false;
+        let storyExit = false;
+        function createStoryControls(name) {
+            const group = document.getElementById('camera-group');
+            let pauseBtn = document.getElementById('story-pause');
+            let exitBtn = document.getElementById('story-exit');
+            if (!pauseBtn) {
+                pauseBtn = document.createElement('button');
+                pauseBtn.id = 'story-pause';
+                group.appendChild(pauseBtn);
+            }
+            if (!exitBtn) {
+                exitBtn = document.createElement('button');
+                exitBtn.id = 'story-exit';
+                group.appendChild(exitBtn);
+            }
+            pauseBtn.textContent = `Pause ${name}`;
+            exitBtn.textContent = `Exit ${name}`;
+            storyPaused = false; storyExit = false;
+            pauseBtn.onclick = () => { storyPaused = !storyPaused; pauseBtn.textContent = (storyPaused ? 'Play ' : 'Pause ') + name; };
+            exitBtn.onclick = () => { storyExit = true; };
+        }
+        function clearStoryControls() {
+            const p = document.getElementById('story-pause');
+            const e = document.getElementById('story-exit');
+            if (p) p.remove();
+            if (e) e.remove();
+        }
+
+        // Lunar Orbiter POV experience: Apollo 8 style lunar orbit in late 1968
+        function runLunarOrbiterExperience() {
+            if (voyagerInProgress) return; // reuse lock to avoid overlapping stories
+            voyagerInProgress = true;
+            TWEEN.removeAll();
+            createStoryControls('Lunar Orbiter');
+
+            const startDate = new Date('1968-12-24');
+            datePicker.value = startDate.toISOString().slice(0, 10);
+            updateAllPlanetPositions(startDate);
+
+            // Create an invisible anchor around the Moon using its pivot
+            const earth = celestialBodies.earth.mesh;
+            const moon = celestialBodies.moon;
+            if (!moon || !moon.pivot) { voyagerInProgress = false; return; }
+
+            // Anchor group follows the moon position while we animate along an inclined ellipse
+            const anchor = new THREE.Group();
+            scene.add(anchor);
+
+            function updateAnchorPosition() {
+                const worldPos = new THREE.Vector3();
+                moon.mesh.getWorldPosition(worldPos);
+                anchor.position.copy(worldPos);
+            }
+            updateAnchorPosition();
+
+            // Attach camera POV to anchor
+            attachCameraToPOV(anchor, 40);
+            showStory('1968: Lunar Orbiter POV. Approaching lunar orbit insertion. The Moon swells, grey seas etched with light.');
+
+            // Define an orbital path around the Moon
+            const R = 220; // km scaled units in scene (artistic)
+            const points = [];
+            for (let i = 0; i <= 200; i++) {
+                const t = (i / 200) * Math.PI * 2;
+                const x = Math.cos(t) * R;
+                const y = Math.sin(t) * R * 0.35; // slight inclination
+                const z = Math.sin(t) * R;
+                points.push(new THREE.Vector3(x, y, z));
+            }
+            const curve = new THREE.CatmullRomCurve3(points, true, 'catmullrom', 0.1);
+
+            const o = { t: 0 };
+            const duration = 16000;
+            new TWEEN.Tween(o)
+                .to({ t: 1 }, duration)
+                .easing(TWEEN.Easing.Sinusoidal.InOut)
+                .onUpdate(() => {
+                    if (storyExit) { o.t = 1; }
+                    if (storyPaused) return;
+                    updateAnchorPosition();
+                    const p = curve.getPoint(o.t);
+                    const tangent = curve.getTangent(o.t).normalize();
+                    anchor.position.add(p);
+                    _tmpVec3.copy(anchor.position).add(tangent);
+                    camera.lookAt(moon.mesh.getWorldPosition(new THREE.Vector3()));
+                    controls.target.copy(moon.mesh.getWorldPosition(new THREE.Vector3()));
+                })
+                .onStart(() => showStory('Orbital insertion burn complete. Highlands rise; Mare Tranquillitatis glides by beneath.'))
+                .onComplete(() => {
+                    showStory('Earthrise. A blue marble over the grey horizon. We complete a circuit and prepare for TEI.');
+                    endBanner();
+                    setTimeout(() => { hideStory(); voyagerInProgress = false; scene.remove(anchor); clearStoryControls(); focusOnSunDefault(); }, 6000);
+                })
+                .start();
+        }
+
+        function createOrbitLine(radius) {
+            const points = [];
+            const segments = 256;
+            for (let i = 0; i <= segments; i++) {
+                const theta = (i / segments) * Math.PI * 2;
+                points.push(new THREE.Vector3(Math.cos(theta) * radius, 0, Math.sin(theta) * radius));
+            }
+            const geometry = new THREE.BufferGeometry().setFromPoints(points);
+            const material = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: params.orbitOpacity / 100 });
+            return new THREE.Line(geometry, material);
+        }
+
+        function updateOrbitOpacity(value) {
+            for (const key in celestialBodies) {
+                const body = celestialBodies[key];
+                if (body && body.orbitLine && body.orbitLine.material) {
+                    body.orbitLine.material.opacity = value / 100;
+                    body.orbitLine.material.needsUpdate = true;
+                }
+            }
+        }
+
+        function createAtmosphere(parent, radius) {
+            const material = new THREE.ShaderMaterial({
+                uniforms: { sunPosition: { value: new THREE.Vector3() } },
+                vertexShader: `varying vec3 vNormal; varying vec3 vWorldPosition; void main() { vNormal = normalize(normalMatrix * normal); vWorldPosition = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+                fragmentShader: `uniform vec3 sunPosition; varying vec3 vNormal; varying vec3 vWorldPosition; void main() { vec3 viewDirection = normalize(cameraPosition - vWorldPosition); float intensity = pow(0.7 - dot(vNormal, viewDirection), 2.0); gl_FragColor = vec4(0.5, 0.7, 1.0, 1.0) * intensity; }`,
+                blending: THREE.AdditiveBlending, side: THREE.BackSide, transparent: true
+            });
+            const atmosphere = new THREE.Mesh(new THREE.SphereGeometry(radius + 2, 64, 64), material);
+            atmosphere.name = `${parent.name}Atmosphere`;
+            parent.add(atmosphere);
+            celestialBodies[`${parent.name}Atmosphere`] = atmosphere;
+        }
+
+        function createNightLights(parent, radius, textureLoader) {
+            const material = new THREE.ShaderMaterial({
+                uniforms: { lightsTexture: { value: textureLoader.load('https://raw.githubusercontent.com/turban/webgl-earth/master/images/night_4k.png') }, sunPosition: { value: new THREE.Vector3() } },
+                vertexShader: `varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorldPosition; void main() { vUv = uv; vec4 worldPosition = modelMatrix * vec4(position, 1.0); vWorldPosition = worldPosition.xyz; vNormal = normalize(normalMatrix * normal); gl_Position = projectionMatrix * viewMatrix * worldPosition; }`,
+                fragmentShader: `uniform sampler2D lightsTexture; uniform vec3 sunPosition; varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorldPosition; void main() { vec4 lightsColor = texture2D(lightsTexture, vUv); vec3 sunDirection = normalize(sunPosition - vWorldPosition); float nightFactor = dot(normalize(vNormal), sunDirection); float intensity = smoothstep(0.1, -0.2, nightFactor); gl_FragColor = vec4(lightsColor.rgb, lightsColor.a * intensity); }`,
+                transparent: true, blending: THREE.AdditiveBlending,
+            });
+            const nightLights = new THREE.Mesh(new THREE.SphereGeometry(radius + 0.2, 64, 64), material);
+            nightLights.name = `${parent.name}NightLights`;
+            parent.add(nightLights);
+            celestialBodies[`${parent.name}NightLights`] = nightLights;
+        }
+
+        function setupPostProcessing() {
+            const renderPass = new RenderPass(scene, camera);
+            composer = new EffectComposer(renderer);
+            composer.addPass(renderPass);
+            const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.5, 0.4, 0.85);
+            bloomPass.threshold = 0;
+            bloomPass.strength = params.bloomStrength;
+            bloomPass.radius = 0;
+            composer.addPass(bloomPass);
+        }
+
+        function populateFocusSelect() {
+            const names = Object.keys(celestialBodies).filter(n => celestialBodies[n] && celestialBodies[n].cameraDistance);
+            focusSelect.innerHTML = '';
+            for (const name of names) {
+                const opt = document.createElement('option');
+                opt.value = name;
+                opt.textContent = name.charAt(0).toUpperCase() + name.slice(1);
+                focusSelect.appendChild(opt);
+            }
+            if (names.includes('earth')) {
+                params.focusTargetName = 'earth';
+                focusSelect.value = 'earth';
+            } else if (names.length > 0) {
+                params.focusTargetName = names[0];
+                focusSelect.value = names[0];
+            }
+        }
+
+        function triggerFocus() {
+            const name = params.focusTargetName;
+            const body = celestialBodies[name];
+            if (body && body.mesh && body.cameraDistance) setFocus(body.mesh, body.cameraDistance);
+        }
+
+        function stopFollow() {
+            focusState.targetObject = null;
+            focusState.smoothFollowEnabled = false;
+            TWEEN.removeAll();
+        }
+
+        function showStory(text) {
+            storyOverlay.textContent = text;
+            storyOverlay.classList.add('visible');
+        }
+
+        function hideStory() {
+            storyOverlay.classList.remove('visible');
+        }
+
+        async function highlightEarthForPaleBlueDot() {
+            // Point an on-screen arrow to Earth for 3-4 seconds
+            const marker = document.getElementById('earth-marker');
+            const projectToScreen = (world) => {
+                const vector = world.clone().project(camera);
+                const x = (vector.x * 0.5 + 0.5) * renderer.domElement.clientWidth;
+                const y = (-vector.y * 0.5 + 0.5) * renderer.domElement.clientHeight;
+                return { x, y };
+            };
+            const earth = celestialBodies.earth.mesh;
+            const worldPos = new THREE.Vector3();
+            earth.getWorldPosition(worldPos);
+            const { x, y } = projectToScreen(worldPos);
+            marker.style.left = `${x + 14}px`;
+            marker.style.top = `${y - 8}px`;
+            marker.style.display = 'flex';
+            showStory('There — the Pale Blue Dot. Home, seen from the edge of the solar system.');
+            // Slow down for emphasis
+            const prevTimeScale = params.timeScale;
+            params.timeScale = Math.max(0.05, prevTimeScale * 0.2);
+            await new Promise(r => setTimeout(r, 3500));
+            params.timeScale = prevTimeScale;
+            marker.style.display = 'none';
+        }
+
+        function endBanner() {
+            const banner = document.getElementById('end-banner');
+            banner.style.display = 'block';
+            setTimeout(() => { banner.style.display = 'none'; }, 5000);
+        }
+
+        function focusOnSunDefault() {
+            const sunBody = celestialBodies.sun;
+            if (sunBody && sunBody.mesh) {
+                setFocus(sunBody.mesh, sunBody.cameraDistance || AU_SCALE_UNITS * 0.7, { duration: 2500 });
+            }
+        }
+
+        function applyPlanetTexture(name, url) {
+            const body = celestialBodies[name];
+            if (!body || !body.mesh) return;
+            const map = textureLoader.load(url, () => { body.mesh.material.needsUpdate = true; });
+            map.colorSpace = THREE.SRGBColorSpace;
+            body.mesh.material.map = map;
+            body.mesh.material.color = new THREE.Color(0xffffff);
+        }
+
+        // function createVoyager() { /* removed */ }
+
+        function setDateAndTweenPlanets(targetDate, durationMs) {
+            const start = new Date(datePicker.value);
+            const end = targetDate;
+            const startMs = start.getTime();
+            const endMs = end.getTime();
+            const o = { t: 0 };
+            new TWEEN.Tween(o)
+                .to({ t: 1 }, durationMs)
+                .easing(TWEEN.Easing.Sinusoidal.InOut)
+                .onUpdate(() => {
+                    const currentMs = startMs + (endMs - startMs) * o.t;
+                    const d = new Date(currentMs);
+                    const iso = d.toISOString().slice(0, 10);
+                    datePicker.value = iso;
+                    updateAllPlanetPositions(d);
+                })
+                .start();
+        }
+
+        function flyCurve(start, end, upBias, durationMs, onStart, onComplete) {
+            const mid = new THREE.Vector3().lerpVectors(start, end, 0.5).add(new THREE.Vector3(0, upBias, 0));
+            const curve = new THREE.CatmullRomCurve3([start, mid, end], false, 'catmullrom', 0.15);
+            const o = { t: 0 };
+            if (onStart) onStart();
+            new TWEEN.Tween(o)
+                .to({ t: 1 }, durationMs)
+                .easing(TWEEN.Easing.Sinusoidal.InOut)
+                .onUpdate(() => {
+                    const p = curve.getPoint(o.t);
+                    const tangent = curve.getTangent(o.t).normalize();
+                    // No-op for Tour
+                    // Simulate speed trail: stars appear a bit brighter with speed factor
+                    if (starfieldMaterial) {
+                        const speedGlow = 0.85 + 0.15 * Math.sin(o.t * Math.PI);
+                        starfieldMaterial.opacity = speedGlow;
+                        starfieldMaterial.transparent = true;
+                        starfieldMaterial.needsUpdate = true;
+                    }
+                })
+                .onComplete(() => { if (onComplete) onComplete(); })
+                .start();
+        }
+
+        // async function runVoyagerExperience() { /* removed for Tour */ }
+
+        function lookAtTarget(object3d) {
+            const pos = new THREE.Vector3();
+            object3d.getWorldPosition(pos);
+            controls.target.copy(pos);
+        }
+
+        // Cinematic helpers
+        function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
+        function setFullscreen(enable) {
+            const doc = document;
+            const el = document.documentElement;
+            if (enable) {
+                if (el.requestFullscreen) el.requestFullscreen();
+                else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+                document.body.classList.add('ui-hidden');
+                const exitBtn = document.getElementById('tour-exit');
+                exitBtn.style.display = 'block';
+            } else {
+                if (doc.exitFullscreen) doc.exitFullscreen();
+                else if (doc.webkitExitFullscreen) doc.webkitExitFullscreen();
+                document.body.classList.remove('ui-hidden');
+                const exitBtn = document.getElementById('tour-exit');
+                exitBtn.style.display = 'none';
+            }
+        }
+        function computeVantage(targetMesh, distance) {
+            const targetWorld = new THREE.Vector3();
+            targetMesh.getWorldPosition(targetWorld);
+            const dir = new THREE.Vector3().subVectors(camera.position, targetWorld);
+            if (dir.lengthSq() < 1e-6) dir.set(1, 0.3, 0.8);
+            dir.normalize().multiplyScalar(distance);
+            return targetWorld.clone().add(dir);
+        }
+        async function cameraTravelTo(targetMesh, distance, durationMs) {
+            const startCam = camera.position.clone();
+            const startTgt = controls.target.clone();
+            const targetWorld = new THREE.Vector3();
+            targetMesh.getWorldPosition(targetWorld);
+            const endTgt = targetWorld.clone();
+            const endCam = computeVantage(targetMesh, distance);
+            const bloomBase = params.bloomStrength;
+            const fovStart = camera.fov;
+            const fovPeak = Math.max(38, fovStart - 10);
+            const o = { t: 0 };
+            await new Promise(res => {
+                new TWEEN.Tween(o)
+                    .to({ t: 1 }, durationMs)
+                    .easing(TWEEN.Easing.Sinusoidal.InOut)
+                    .onUpdate(() => {
+                        camera.position.lerpVectors(startCam, endCam, o.t);
+                        controls.target.lerpVectors(startTgt, endTgt, 0.85 * o.t + 0.15);
+                        // Slight roll to sell a satellite POV
+                        const roll = THREE.MathUtils.degToRad(1.5) * Math.sin(o.t * Math.PI);
+                        camera.rotation.z = roll;
+                        if (starfieldMaterial) {
+                            const glow = 0.92 + 0.08 * Math.sin(o.t * Math.PI);
+                            starfieldMaterial.opacity = glow;
+                            starfieldMaterial.needsUpdate = true;
+                        }
+                        if (composer && composer.passes[1]) {
+                            composer.passes[1].strength = bloomBase + Math.sin(o.t * Math.PI) * 0.1;
+                        }
+                        camera.fov = fovStart - (fovStart - fovPeak) * Math.sin(o.t * Math.PI);
+                        camera.updateProjectionMatrix();
+                    })
+                    .onComplete(() => {
+                        if (composer && composer.passes[1]) composer.passes[1].strength = bloomBase;
+                        camera.rotation.z = 0;
+                        camera.fov = fovStart; camera.updateProjectionMatrix();
+                        res();
+                    })
+                    .start();
+            });
+        }
+        async function cinematicPanAround(targetMesh, distance, durationMs) {
+            const targetWorld = new THREE.Vector3();
+            targetMesh.getWorldPosition(targetWorld);
+            const rel = new THREE.Vector3().subVectors(camera.position, targetWorld);
+            const sph = new THREE.Spherical().setFromVector3(rel);
+            const start = { theta: sph.theta, phi: sph.phi };
+            const end = { theta: sph.theta + THREE.MathUtils.degToRad(22), phi: THREE.MathUtils.clamp(sph.phi - THREE.MathUtils.degToRad(6), 0.25, Math.PI - 0.25) };
+            const o = { t: 0 };
+            await new Promise(res => {
+                new TWEEN.Tween(o)
+                    .to({ t: 1 }, durationMs)
+                    .easing(TWEEN.Easing.Sinusoidal.InOut)
+                    .onUpdate(() => {
+                        const th = THREE.MathUtils.lerp(start.theta, end.theta, o.t);
+                        const ph = THREE.MathUtils.lerp(start.phi, end.phi, o.t);
+                        const sphNow = new THREE.Spherical(distance, ph, th);
+                        const newPos = new THREE.Vector3().setFromSpherical(sphNow).add(targetWorld);
+                        camera.position.lerp(newPos, 0.22);
+                        controls.target.lerp(targetWorld, 0.18);
+                        camera.rotation.z = THREE.MathUtils.degToRad(1.0) * Math.sin(o.t * Math.PI * 2.0);
+                    })
+                    .onComplete(() => { camera.rotation.z = 0; res(); })
+                    .start();
+            });
+        }
+
+        async function adjustCameraDistance(targetMesh, newDistance, durationMs) {
+            const startCam = camera.position.clone();
+            const targetWorld = new THREE.Vector3();
+            targetMesh.getWorldPosition(targetWorld);
+            
+            const dir = new THREE.Vector3().subVectors(startCam, targetWorld).normalize();
+            const endCam = targetWorld.clone().add(dir.multiplyScalar(newDistance));
+            
+            const startTgt = controls.target.clone();
+            const endTgt = targetWorld.clone();
+            
+            const o = { t: 0 };
+            await new Promise(res => {
+                new TWEEN.Tween(o)
+                    .to({ t: 1 }, durationMs)
+                    .easing(TWEEN.Easing.Sinusoidal.InOut)
+                    .onUpdate(() => {
+                        camera.position.lerpVectors(startCam, endCam, o.t);
+                        controls.target.lerpVectors(startTgt, endTgt, o.t);
+                    })
+                    .onComplete(res)
+                    .start();
+            });
+        }
+
+        // Cinematic Tour
+        async function runCinematicTour() {
+            // Fixed alignment date
+            const start = new Date('2024-09-23');
+            datePicker.value = start.toISOString().slice(0,10);
+            updateAllPlanetPositions(start);
+            await wait(800);
+
+            // Fullscreen, hide UI
+            setFullscreen(true);
+            let tourCancelled = false;
+            document.getElementById('tour-exit').onclick = () => { tourCancelled = true; setFullscreen(false); };
+
+            // 0) Establishing: wide shot Sun + orbits
+            showStory('Our Solar System — a symphony of worlds orbiting a single star.');
+            await wait(1800);
+
+            // Helper to perform a connected, arcing transfer between two targets without stopping
+            async function arcTransfer(fromMesh, toMesh, fromDist, toDist, travelMs) {
+                const fromPos = computeVantage(fromMesh, fromDist);
+                const toPos = computeVantage(toMesh, toDist);
+                const mid = new THREE.Vector3().lerpVectors(fromPos, toPos, 0.5);
+                mid.y += fromDist * 0.35; // graceful arc
+                const curve = new THREE.CatmullRomCurve3([fromPos, mid, toPos], false, 'catmullrom', 0.12);
+                const fromTarget = new THREE.Vector3(); fromMesh.getWorldPosition(fromTarget);
+                const toTarget = new THREE.Vector3(); toMesh.getWorldPosition(toTarget);
+                const o = { t: 0 };
+                const bloomBase = params.bloomStrength;
+                await new Promise(res => {
+                    new TWEEN.Tween(o)
+                        .to({ t: 1 }, travelMs)
+                        .easing(TWEEN.Easing.Sinusoidal.InOut)
+                        .onUpdate(() => {
+                            const p = curve.getPoint(o.t);
+                            camera.position.copy(p);
+                            const tgt = new THREE.Vector3().lerpVectors(fromTarget, toTarget, 0.85 * o.t + 0.15);
+                            controls.target.copy(tgt);
+                            // roll & starfield
+                            camera.rotation.z = THREE.MathUtils.degToRad(1.2) * Math.sin(o.t * Math.PI);
+                            if (starfieldMaterial) {
+                                const glow = 0.9 + 0.1 * Math.sin(o.t * Math.PI);
+                                starfieldMaterial.opacity = glow; starfieldMaterial.needsUpdate = true;
+                            }
+                            if (composer && composer.passes[1]) composer.passes[1].strength = bloomBase + Math.sin(o.t * Math.PI) * 0.08;
+                        })
+                        .onComplete(() => { camera.rotation.z = 0; if (composer && composer.passes[1]) composer.passes[1].strength = bloomBase; res(); })
+                        .start();
+                });
+            }
+
+            // 1) Mercury: dolly zoom in 3s, 270° pan
+            if (!tourCancelled) {
+                const b = celestialBodies.mercury; const radius = Math.max(b.radius, 12); const dist = Math.max(b.cameraDistance || radius*12, radius*16);
+                showStory('Mercury — a cratered world scorched by the Sun.');
+                await cameraTravelTo(b.mesh, dist, 3000);
+                await cinematicPanAround(b.mesh, dist, 3400);
+            }
+            // 2) Venus: arc transition, 360° pan
+            if (!tourCancelled) {
+                const from = celestialBodies.mercury, to = celestialBodies.venus;
+                const fr = Math.max(from.radius, 12)*14, tr = Math.max(to.radius,12)*16;
+                await adjustCameraDistance(from.mesh, fr, 1200);
+                await arcTransfer(from.mesh, to.mesh, fr, tr, 4200);
+                showStory('Venus — veiled in clouds, a world of heat and pressure.');
+                await cinematicPanAround(to.mesh, tr, 4200);
+            }
+            // 3) Earth: approach with gentle pan
+            if (!tourCancelled) {
+                const from = celestialBodies.venus, to = celestialBodies.earth;
+                const fr = Math.max(from.radius, 12)*14, tr = Math.max(to.radius,12)*18;
+                await adjustCameraDistance(from.mesh, fr, 1200);
+                await arcTransfer(from.mesh, to.mesh, fr, tr, 4600);
+                showStory('Earth — oceans, continents, and a fragile atmosphere supporting life.');
+                await cinematicPanAround(to.mesh, tr, 3600);
+            }
+            // 4) Moon: whip-like smooth hand-off, close orbit pan
+            if (!tourCancelled) {
+                const from = celestialBodies.earth, to = celestialBodies.moon;
+                const fr = Math.max(from.radius, 12)*18, tr = Math.max(to.radius,12)*14;
+                await adjustCameraDistance(from.mesh, fr, 1200);
+                await arcTransfer(from.mesh, to.mesh, fr, tr, 3200);
+                showStory('The Moon — ancient maria and bright highlands in stark relief.');
+                await cinematicPanAround(to.mesh, tr, 3000);
+            }
+            // 5) Mars
+            if (!tourCancelled) {
+                const from = celestialBodies.moon, to = celestialBodies.mars;
+                const fr = Math.max(from.radius, 12)*14, tr = Math.max(to.radius,12)*18;
+                await adjustCameraDistance(from.mesh, fr, 1200);
+                await arcTransfer(from.mesh, to.mesh, fr, tr, 5000);
+                showStory('Mars — rust-red deserts, canyons and extinct volcanoes.');
+                await cinematicPanAround(to.mesh, tr, 3600);
+            }
+            // 6) Jupiter, pause over GRS
+            if (!tourCancelled) {
+                const from = celestialBodies.mars, to = celestialBodies.jupiter;
+                const fr = Math.max(from.radius, 12)*18, tr = Math.max(to.radius,12)*18;
+                await adjustCameraDistance(from.mesh, fr, 1200);
+                await arcTransfer(from.mesh, to.mesh, fr, tr, 5200);
+                showStory('Jupiter — the giant. The Great Red Spot rages below.');
+                await cinematicPanAround(to.mesh, tr, 3800);
+            }
+            // 7) Saturn — ring-parallel pass
+            if (!tourCancelled) {
+                const from = celestialBodies.jupiter, to = celestialBodies.saturn;
+                const fr = Math.max(from.radius, 12)*18, tr = Math.max(to.radius,12)*20;
+                await adjustCameraDistance(from.mesh, fr, 1200);
+                await arcTransfer(from.mesh, to.mesh, fr, tr, 5400);
+                showStory('Saturn — rings stretch like a luminous disk.');
+                await cinematicPanAround(to.mesh, tr, 4200);
+            }
+            // 8) Uranus
+            if (!tourCancelled) {
+                const from = celestialBodies.saturn, to = celestialBodies.uranus;
+                const fr = Math.max(from.radius, 12)*20, tr = Math.max(to.radius,12)*18;
+                await adjustCameraDistance(from.mesh, fr, 1200);
+                await arcTransfer(from.mesh, to.mesh, fr, tr, 5600);
+                showStory('Uranus — a pale cyan world, tilted on its side.');
+                await cinematicPanAround(to.mesh, tr, 3600);
+            }
+            // 9) Neptune and closing dolly zoom out (5s)
+            if (!tourCancelled) {
+                const from = celestialBodies.uranus, to = celestialBodies.neptune;
+                const fr = Math.max(from.radius, 12)*18, tr = Math.max(to.radius,12)*20;
+                await adjustCameraDistance(from.mesh, fr, 1200);
+                await arcTransfer(from.mesh, to.mesh, fr, tr, 5800);
+                showStory('Neptune — deep blue and windy, far from the Sun.');
+                await cinematicPanAround(to.mesh, tr, 4200);
+
+                // Majestic dolly zoom out to wide solar system view
+                const startCam = camera.position.clone();
+                const startTgt = controls.target.clone();
+                const widePos = new THREE.Vector3(0, AU_SCALE_UNITS * 1.6, AU_SCALE_UNITS * 3.5);
+                const o = { t: 0 };
+                await new Promise(res => {
+                    new TWEEN.Tween(o)
+                        .to({ t: 1 }, 5000)
+                        .easing(TWEEN.Easing.Sinusoidal.InOut)
+                        .onUpdate(() => {
+                            camera.position.lerpVectors(startCam, widePos, o.t);
+                            controls.target.lerpVectors(startTgt, new THREE.Vector3(0,0,0), o.t);
+                        })
+                        .onComplete(res)
+                        .start();
+                });
+            }
+
+            endBanner();
+            setFullscreen(false);
+            focusOnSunDefault();
+            setTimeout(() => hideStory(), 4000);
+        }
+
+        function attachCameraToPOV(anchor, smoothingSeconds = 60) {
+            // Smoothly attach camera POV to anchor with gentle lead and banking
+            focusState.targetObject = anchor;
+            focusState.desiredDistance = 0.0001; // on-board POV
+            focusState.smoothFollowEnabled = true;
+            _tmpVec3.set(0, 0.6, 1.8);
+            focusState.offsetSpherical.setFromVector3(_tmpVec3);
+        }
+        
+        // --- 4. HELPERS & EVENT HANDLERS ---
+        
+        function setFocus(target, distance, options = {}) {
+            if (!target || !distance || distance <= 0) return;
+            isUserInteracting = false;
+            TWEEN.removeAll();
+
+            // Compute target world position once
+            target.getWorldPosition(focusState.targetWorldPosition);
+
+            // Determine current orientation around the target using spherical coordinates
+            _tmpVec3.copy(camera.position).sub(focusState.targetWorldPosition);
+            if (_tmpVec3.lengthSq() < 1e-6) {
+                _tmpVec3.set(0, distance * 0.5, distance);
+            }
+            _tmpSpherical.setFromVector3(_tmpVec3);
+
+            // Configure desired offset (keep current viewing angles; clamp phi to avoid flip)
+            focusState.offsetSpherical.theta = _tmpSpherical.theta;
+            focusState.offsetSpherical.phi = THREE.MathUtils.clamp(_tmpSpherical.phi, 0.2, Math.PI - 0.2);
+            focusState.offsetSpherical.radius = distance;
+
+            // Derive desired camera position from spherical offset
+            focusState.offsetVector.setFromSpherical(focusState.offsetSpherical);
+            focusState.desiredCameraPosition.copy(focusState.targetWorldPosition).add(focusState.offsetVector);
+
+            // Assign focus target and parameters
+            focusState.targetObject = target;
+            focusState.desiredDistance = distance;
+            focusState.smoothFollowEnabled = false; // enable after flyby completes
+
+            const duration = options.duration ?? 2000;
+            const easing = TWEEN.Easing.Cubic.InOut;
+
+            // Smooth flyby for camera position
+            const camTween = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
+            new TWEEN.Tween(camTween)
+                .to({ x: focusState.desiredCameraPosition.x, y: focusState.desiredCameraPosition.y, z: focusState.desiredCameraPosition.z }, duration)
+                .easing(easing)
+                .onUpdate(() => camera.position.set(camTween.x, camTween.y, camTween.z))
+                .start();
+
+            // Smooth flyby for controls target
+            const tgtTween = { x: controls.target.x, y: controls.target.y, z: controls.target.z };
+            new TWEEN.Tween(tgtTween)
+                .to({ x: focusState.targetWorldPosition.x, y: focusState.targetWorldPosition.y, z: focusState.targetWorldPosition.z }, duration)
+                .easing(easing)
+                .onUpdate(() => controls.target.set(tgtTween.x, tgtTween.y, tgtTween.z))
+                .onComplete(() => {
+                    // Start continuous smooth tracking after flyby completes
+                    focusState.smoothFollowEnabled = true;
+                })
+                .start();
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            composer.setSize(window.innerWidth, window.innerHeight);
+        }
+        
+        const clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+            const elapsedTime = clock.getElapsedTime();
+            const scaledDelta = delta * params.timeScale;
+
+            TWEEN.update();
+            controls.update();
+
+            sun.material.uniforms.time.value = elapsedTime;
+            
+            for (const name in celestialBodies) {
+                const body = celestialBodies[name];
+                if (body.mesh && body.rotationSpeed && !body.pivot) { // Only rotate planets, not moons on their own axis this way
+                    body.mesh.rotation.y += body.rotationSpeed * scaledDelta;
+                }
+                if (body.pivot) { // Moon's orbit around its parent
+                    body.pivot.rotation.y += body.orbitSpeed * scaledDelta;
+                }
+            }
+            
+            const sunWorldPosition = new THREE.Vector3();
+            sun.getWorldPosition(sunWorldPosition);
+            const earthNightLights = celestialBodies['earthNightLights'];
+            if (earthNightLights) earthNightLights.material.uniforms.sunPosition.value.copy(sunWorldPosition);
+            const earthAtmosphere = celestialBodies['earthAtmosphere'];
+            if (earthAtmosphere) earthAtmosphere.material.uniforms.sunPosition.value.copy(sunWorldPosition);
+
+            // Camera tracking logic: maintain a smooth, physically plausible follow offset
+            if (focusState.smoothFollowEnabled && focusState.targetObject && !isUserInteracting) {
+                // Update target world position
+                focusState.targetObject.getWorldPosition(focusState.targetWorldPosition);
+
+                // Current relation between camera and target in spherical coordinates
+                _tmpVec3.copy(camera.position).sub(focusState.targetWorldPosition);
+                _tmpSpherical.setFromVector3(_tmpVec3);
+
+                // Exponential smoothing factors (time constants tuned for smoothness and stability)
+                const followAlphaPos = 1 - Math.exp(-delta / 0.25); // ~250ms to converge ~63%
+                const followAlphaTgt = 1 - Math.exp(-delta / 0.18);
+
+                // Keep current viewing angles; smoothly relax radius toward desiredDistance
+                focusState.offsetSpherical.theta = _tmpSpherical.theta;
+                focusState.offsetSpherical.phi = THREE.MathUtils.clamp(_tmpSpherical.phi, 0.2, Math.PI - 0.2);
+                focusState.offsetSpherical.radius = THREE.MathUtils.lerp(_tmpSpherical.radius, focusState.desiredDistance, followAlphaPos);
+
+                // Compute desired camera position and smoothly move
+                focusState.offsetVector.setFromSpherical(focusState.offsetSpherical);
+                focusState.desiredCameraPosition.copy(focusState.targetWorldPosition).add(focusState.offsetVector);
+                camera.position.lerp(focusState.desiredCameraPosition, followAlphaPos);
+
+                // Smoothly move the controls target to the object
+                controls.target.lerp(focusState.targetWorldPosition, followAlphaTgt);
+            }
+
+            composer.passes[1].strength = params.bloomStrength + Math.sin(elapsedTime * 0.2) * 0.05;
+            composer.render();
+        }
+
+        // Raycasting helpers for double-click focus
+        const raycaster = new THREE.Raycaster();
+        const ndc = new THREE.Vector2();
+        function isDescendantOf(object, ancestor) {
+            let node = object;
+            while (node) {
+                if (node === ancestor) return true;
+                node = node.parent;
+            }
+            return false;
+        }
+        function findBodyByObject3D(obj) {
+            for (const key in celestialBodies) {
+                const body = celestialBodies[key];
+                if (body && body.mesh && (obj === body.mesh || isDescendantOf(obj, body.mesh))) {
+                    return { key, body };
+                }
+            }
+            return null;
+        }
+        function onDoubleClickFocus(event) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            ndc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+            ndc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+            raycaster.setFromCamera(ndc, camera);
+
+            // Gather focusable meshes (planets and moon)
+            const focusableMeshes = Object.values(celestialBodies).filter(b => b && b.mesh && b.cameraDistance).map(b => b.mesh);
+            const intersects = raycaster.intersectObjects(focusableMeshes, true);
+            if (intersects.length > 0) {
+                const hitObj = intersects[0].object;
+                const res = findBodyByObject3D(hitObj);
+                if (res && res.body && res.body.cameraDistance) {
+                    params.focusTargetName = res.key;
+                    setFocus(res.body.mesh, res.body.cameraDistance);
+                }
+            }
+        }
+
+        init().then(animate);
+    </script>
+</body>
+</html>
